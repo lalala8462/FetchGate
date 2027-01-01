@@ -1,0 +1,46 @@
+# 本地程序与构建输出
+/.idea/
+/bin/
+/dist/
+/fetchgate
+/fetchgate-windows-*
+/fetchgate-linux-*
+*.exe
+*.test
+*.log
+
+# 本地策略、密钥和认证配置
+.env*
+.npmrc
+*.local.json
+policy.json
+*-policy.json
+*.key
+*.key.bin
+*.secrets.json
+*.credentials.json
+*.pem
+*.p12
+*.pfx
+*.p8
+*-key.bin
+
+# 本地报告及旧版任务输出
+reports/
+/evidence/
+/install.json
+/test.json
+/build.json
+/seal.json
+*.seal.json
+
+# 依赖与测试缓存
+node_modules/
+__pycache__/
+*.pyc
+
+# 本地需求、设计与验收笔记
+/*需求*方案*.md
+*.private.md
+*.local.md
+/.private/

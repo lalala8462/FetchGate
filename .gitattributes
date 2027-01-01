@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# Linux 发行包直接收录此文件，保持与已验收的示例字节一致。
+examples/hooks.example.json text eol=crlf

@@ -1,0 +1,69 @@
+FetchGate 操作说明  |  Linux / WSL x86_64
+
+安装或升级
+  准备 Linux 版 Node.js 和 npm、Bash、GNU coreutils、awk、cmp 和 flock。
+  核对发布方的 SHA-256，在业务项目外新建目录完整解压。在解压目录使用日常账号运行
+    ./install.sh
+  不要在脚本前加 sudo，也不要使用 source。首次安装会列出本机 npm 主仓库和作用域
+  仓库，核对后输入 y，再按提示授权 sudo。项目内的 .npmrc 不会自动获得信任。
+  程序和策略安装在 /opt/fetchgate。安装器只在当前用户的 ~/.bashrc 添加
+  FetchGate 命令目录。重开交互式 Bash，运行 command -v fetchgate，
+  应显示 /opt/fetchgate/fetchgate。其他终端可直接调用该绝对路径。
+
+  升级请在新版解压目录运行同一命令。程序有变更时保留旧版备份，原日常策略和
+  白名单不改写。旧策略须先按下文核对迁移。如曾启用命令包装，先用旧版关闭，
+  各用户分别核对 Bash 启动脚本和 PATH。
+
+验收
+  回到解压目录运行 ./verify-install.sh，检查命令、npm 版本、空项目安装、合成依赖拦截和
+  模拟 Hook 改写。默认不查询公网公告。允许联网时可运行 ./verify-install.sh --online，
+  另用公开样本验证 OSV 拦截，不下载样本包体。验收不调用真实 AI 宿主。
+
+策略文件  /opt/fetchgate/trusted-policy.json
+  默认向公网 OSV 查询包名和版本，包括公司镜像中的开源包。使用私有包前，
+  请管理员核对仓库，并在现有策略中编辑 skipPackages，保留其他字段。例如
+    "skipPackages": ["@company/*", "company-helper", "other-lib@1.2.3"]
+  三项分别匹配作用域、包名和指定版本，长期跳过公网查询。该包的其他依赖仍须
+  单独检查。仓库、SHA-512 和本地拒绝规则仍然生效。不要在策略中写入凭据。
+
+  从旧包装版迁移时，先备份程序和策略。由管理员使用 local-v4 格式，保留
+  registry 和 onlinePublic，按 npm 实际配置填写 scopeRegistries。地址以斜杠结尾。
+  将 privatePackages 与已有的 skipPackages 合并去重，保留适用的 registryCAFile、
+  denyRules 和 hookRewrite。旧 records 含规则时先核对其用途，确认如何保留后再切换。
+  移除旧字段（如 mode、registries、autoCheckRegistryPackages），保存为 UTF-8 无 BOM。
+
+在 npm 项目根目录显式运行
+  fetchgate install
+  fetchgate add -D axios
+  fetchgate update axios
+  fetchgate ci
+
+  开发、构建和测试直接使用 npm run dev、npm run build、npm test。
+  直接运行 npm 或 npx 不会触发检测。只支持 npm 项目，不自动迁移其他锁文件。
+  生命周期脚本遵循 npm 设置，请只在可信项目中运行。
+
+AI 工具
+  安装程序不修改 AI 设置。将 hooks.example.json 中的 PreToolUse 规则合并到宿主
+  已有配置中，核对程序和策略的绝对路径。Codex 使用 hook，Claude Code 使用
+  hook --claude。宿主必须支持并应用 updatedInput。
+  在空项目让 AI 单独执行 npm install --ignore-scripts，确认改写为 fetchgate。
+  安装时请使用独立命令。复杂管道、变量展开和脚本内的嵌套调用不保证受到保护。
+  不支持改写的宿主请直接要求 AI 使用上面的显式命令。
+
+风险处理
+  命中恶意包始终拒绝。中低危和未判级漏洞只提示。高危或严重漏洞首次暂停。
+  OSV 无法访问时自动重试一次，仍失败则暂停。查看终端提示的风险明细后，若接受
+  风险，可在 10 分钟内用相同账号、目录和策略原样重跑。每次都会重新查询，
+  仅已提示且未变的高危风险或同一包版本持续无法查询时可以继续，后者仍未完成核验。
+  报告保存失败时不会记录新的重试许可。AI 和 Jenkins 自动重试同样适用，
+  请勿让自动化任务未经复核就重复安装。
+  报告默认保存在 ~/.cache/FetchGate/reports。设置了 XDG_CACHE_HOME 时，
+  请到 $XDG_CACHE_HOME/FetchGate/reports 查看。
+
+Jenkins
+  在实际构建节点安装，直接运行 /opt/fetchgate/fetchgate ci。
+  非交互式构建无需加载 ~/.bashrc。安装器不修改 Jenkins 服务或运行环境。
+
+移除命令路径
+  在解压目录运行 ./disable.sh，再重开终端。程序和策略保留，单独配置的 AI Hook
+  或使用绝对路径的构建任务仍然有效。重新添加路径请运行 ./install.sh。

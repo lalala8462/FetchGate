@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/opt/fetchgate/fetchgate --policy /opt/fetchgate/trusted-policy.json hook",
+            "commandWindows": "& 'C:\\ProgramData\\FetchGate\\fetchgate.exe' --policy 'C:\\ProgramData\\FetchGate\\trusted-policy.json' hook",
+            "timeout": 5,
+            "statusMessage": "FetchGate 正在检查 npm 安装命令"
+          }
+        ]
+      }
+    ]
+  }
+}

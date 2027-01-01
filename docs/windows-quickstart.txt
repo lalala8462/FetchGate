@@ -1,0 +1,68 @@
+FetchGate 操作说明  |  Windows x64
+
+安装或升级
+  1. 准备 Node.js 和 npm，确保系统 Path 可找到它们。确认 ZIP 来源并用
+     Get-FileHash .\fetchgate-windows-amd64.zip 核对发布的 SHA-256。
+     不一致时停止。完整解压到业务项目之外的新目录，保留解压目录。
+     如提示脚本未签名，确认来源和摘要可信且管理策略允许后，在 ZIP 属性中
+     勾选“解除锁定”，重新解压到新目录。仍受阻时请联系管理员。
+  2. 双击 install.cmd，确认管理员授权。首次安装请核对本机 npm 主仓库和作用域
+     仓库，输入 y 确认。安装器不会自动信任项目内的 .npmrc。
+  3. 完全退出并重开终端和 IDE。运行 where.exe fetchgate，首项应为
+     %ProgramData%\FetchGate\fetchgate.exe。系统 Path 只添加 FetchGate 目录。
+
+  升级请结束正在执行的 FetchGate 任务，双击新版 install.cmd。程序有变更时
+  保留旧版备份，原日常策略和白名单不改写。旧策略须先按下文核对迁移。
+  如曾启用命令包装，先用旧版关闭并核对系统 Path，再将自动化安装改为显式调用。
+  若仍找到旧入口，请检查用户 Path、终端启动脚本或别名。
+
+验收
+  双击 verify-install.cmd 核对命令、npm 版本、空项目安装、合成依赖拦截和模拟 Hook 改写。
+  默认不查询公网公告。允许联网时在解压目录运行 .\verify-install.cmd --online，
+  另用公开样本验证 OSV 拦截，不下载样本包体。
+  这些操作不调用真实 AI 宿主。部分通过或失败时请按输出排查。
+
+策略文件  %ProgramData%\FetchGate\trusted-policy.json
+  默认向公网 OSV 查询包名和版本，包括公司镜像中的开源包。使用私有包前，
+  请管理员核对仓库，并在现有策略中编辑 skipPackages，保留其他字段。例如
+    "skipPackages": ["@company/*", "company-helper", "other-lib@1.2.3"]
+  三项分别匹配作用域、包名和指定版本，长期跳过公网查询。该包的其他依赖仍须
+  单独检查。仓库、SHA-512 和本地拒绝规则仍然生效。不要在策略中写入凭据。
+
+  从旧包装版迁移时，先备份程序和策略。由管理员使用 local-v4 格式，保留
+  registry 和 onlinePublic，按 npm 实际配置填写 scopeRegistries。地址以斜杠结尾。
+  将 privatePackages 与已有的 skipPackages 合并去重，保留适用的 registryCAFile、
+  denyRules 和 hookRewrite。旧 records 含规则时先核对其用途，确认如何保留后再切换。
+  移除旧字段（如 mode、registries、autoCheckRegistryPackages），保存为 UTF-8 无 BOM。
+  迁移后确认日常账号可读取策略，只有管理员和系统可修改。用日常账号重新验收。
+
+在 npm 项目根目录显式运行
+  fetchgate install
+  fetchgate add -D axios
+  fetchgate update axios
+  fetchgate ci
+
+  开发、构建和测试直接使用 npm run dev、npm run build、npm test。
+  直接运行 npm 或 npx 不会触发检测。只支持 npm 项目，不自动迁移其他锁文件。
+  生命周期脚本遵循 npm 设置，请只在可信项目中运行。
+
+AI 工具
+  安装程序不修改 AI 设置。将 hooks.example.json 中的 PreToolUse 规则合并到宿主
+  已有配置中，核对程序和策略的绝对路径。Codex 使用 hook，Claude Code 使用
+  hook --claude。宿主必须支持并应用 updatedInput。
+  在空项目让 AI 单独执行 npm install --ignore-scripts，确认改写为 fetchgate。
+  安装时请使用独立命令。复杂管道、变量展开和脚本内的嵌套调用不保证受到保护。
+  不支持改写的宿主请直接要求 AI 使用上面的显式命令。
+
+风险处理
+  命中恶意包始终拒绝。中低危和未判级漏洞只提示。高危或严重漏洞首次暂停。
+  OSV 无法访问时自动重试一次，仍失败则暂停。查看终端提示的风险明细后，若接受
+  风险，可在 10 分钟内用相同账号、目录和策略原样重跑。每次都会重新查询，
+  仅已提示且未变的高危风险或同一包版本持续无法查询时可以继续，后者仍未完成核验。
+  报告保存失败时不会记录新的重试许可。AI 和 Jenkins 自动重试同样适用，
+  请勿让自动化任务未经复核就重复安装。
+  风险明细默认保存在 %LOCALAPPDATA%\FetchGate\reports。
+
+移除命令路径
+  双击 disable.cmd，确认管理员授权后重开终端。程序和策略保留，
+  已配置的 AI Hook 或使用绝对路径的构建任务仍然有效。重新添加路径请运行 install.cmd。

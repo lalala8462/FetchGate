@@ -1,0 +1,43 @@
+FetchGate  |  Windows x64 安装维护
+
+日常命令、AI Hook、私有包白名单和重试规则见 Windows 安装包内的“操作说明.txt”。
+以下操作均在新版安装包的完整解压目录执行。请先核对 ZIP 摘要，不要混用版本。
+
+下载文件受阻
+  Windows 可能保留互联网下载标记，导致未签名的 windows-path.ps1 无法启动。
+  先确认下载来源，运行 Get-FileHash .\fetchgate-windows-amd64.zip，与同一版本
+  SHA256SUMS.txt 中对应行核对。不一致或来源不明时停止。
+  确认可信且本机策略允许时，在 ZIP 属性中勾选“解除锁定”并应用，再解压到新目录。
+  运行 .\install.cmd /preview 检查。若仍受阻，请联系管理员，不要降低系统执行策略。
+
+安装和验收
+  .\install.cmd /preview             只预览，不提权或写入文件
+  .\install.cmd                      首次安装或升级，按提示确认管理员授权
+  .\install.cmd /status              查看安装目录、文件和系统 Path 状态
+  .\verify-install.cmd /no-pause     本地验收，适合在命令行调用
+  .\verify-install.cmd --online      增加公开样本的 OSV 拦截验证
+  .\install.cmd /disable             与双击 disable.cmd 相同
+
+  系统 Path 中应有 Node.js 和 npm。首次安装从用户已有配置读取候选仓库，
+  由管理员核对后确认。程序安装在 %ProgramData%\FetchGate\fetchgate.exe，
+  使用同目录的 trusted-policy.json。保持目录受管理员保护，不要混放其他命令。
+  完全退出并重开终端和 IDE。使用 Get-Command fetchgate 或 where.exe fetchgate
+  核对路径。Get-Command npm 应显示原生入口。
+
+旧版升级
+  1. 如曾启用命令包装，先用旧版关闭并核对系统和用户 Path。
+     将需要检测的安装步骤改为 fetchgate ci 或 fetchgate install。
+     备份程序和策略，按安装包操作说明迁移仓库和白名单。旧策略不兼容时程序会停止。
+  2. 结束正在运行的 FetchGate 任务，运行新版 install.cmd。程序变更时会备份原文件，
+     保留已核对的策略和 skipPackages 白名单。
+  3. 重开终端并运行 .\install.cmd /status。启用后 MachinePathEntries 应为 1，
+     FilesPresent 应为 True。安装器只管理 FetchGate 目录。
+  4. 运行本地验收。它检查 npm 空项目安装、合成依赖拦截和四种 npm 操作的模拟 Hook 改写。
+     请另行在真实 AI 工具及构建节点中验证，不要将模拟验收当作真实环境已接入。
+
+验收退出码
+  0  所选检查通过。默认不验证远程公告。
+  2  部分通过。请检查 Hook 改写是否被显式关闭，或联网样本是否被现有策略排除。
+  1  失败。请核对路径、权限、Node.js、npm、策略和对应提示。
+
+移除系统 Path 条目时会保留程序和策略。通过绝对路径调用的 AI Hook 和构建任务仍可运行。
