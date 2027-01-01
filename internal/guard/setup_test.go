@@ -225,6 +225,30 @@ func TestSetupRegistryHostCase(t *testing.T) {
 	}
 }
 
+func TestSetupPolicyUTF8BOM(t *testing.T) {
+	const selection = `{"registry":"https://repo.invalid/","scopes":{}}`
+	var policy, preview, withBOM, previewBOM bytes.Buffer
+	if err := SetupPolicy(strings.NewReader(selection), &policy, &preview); err != nil {
+		t.Fatal(err)
+	}
+	// Windows PowerShell 5.1 在 UTF-8 控制台上可能给标准输入添加 BOM。
+	padded := selection + strings.Repeat(" ", selectionLimit-len(selection))
+	if err := SetupPolicy(strings.NewReader("\uFEFF"+padded), &withBOM, &previewBOM); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(policy.Bytes(), withBOM.Bytes()) || !bytes.Equal(preview.Bytes(), previewBOM.Bytes()) {
+		t.Fatal("输入 BOM 不应改变仓库预览或生成的策略")
+	}
+	if _, err := ParsePolicy(append([]byte("\uFEFF"), policy.Bytes()...)); err == nil {
+		t.Fatal("正式策略文件仍应使用无 BOM 的 UTF-8")
+	}
+	for _, input := range []string{"\uFEFF\uFEFF" + selection, padded + " ", "\uFEFF" + padded + " "} {
+		if SetupPolicy(strings.NewReader(input), io.Discard, io.Discard) == nil {
+			t.Fatal("不应接受重复 BOM 或超长输入")
+		}
+	}
+}
+
 func TestSetupRejectsUnsafeInput(t *testing.T) {
 	for _, raw := range []string{
 		`{"registry":"https://user:sample@repo.invalid/","scopes":{}}`,
@@ -232,6 +256,7 @@ func TestSetupRejectsUnsafeInput(t *testing.T) {
 		`{"registry":"https://repo.invalid/","scopes":{"sample":"https://other.invalid/"}}`,
 		`{"registry":"https://repo.invalid/","scopes":{},"records":[]}`,
 		`{"registry":"https://repo.invalid/","scopes":{},"onlinePublic":false}`,
+		"\uFEFF" + `{"registry":"https://repo.invalid/","scopes":{},"onlinePublic":false}`,
 		`{"registry":"https://repo.invalid/","registry":"https://other.invalid/","scopes":{}}`,
 		`{"registry":"http://repo.invalid/","scopes":{}}`,
 		`{"registry":"https://repo.invalid:/","scopes":{}}`,

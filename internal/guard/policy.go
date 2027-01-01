@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -231,8 +232,11 @@ func DetectRegistries(ctx context.Context, cwd string, out io.Writer) error {
 // 提权边界只接收候选地址，再次校验后重建固定字段，不能由调用方提供额外授权。
 func SetupPolicy(input io.Reader, out, preview io.Writer) error {
 	var s registrySelection
-	b, err := readAtMost(input, selectionLimit)
-	if err != nil || decodeJSON(b, &s, true) != nil || s.Scopes == nil {
+	// Windows PowerShell 5.1 可能给标准输入写入 UTF-8 BOM，标记不计入候选数据限额。
+	const bom = "\uFEFF"
+	b, err := readAtMost(input, int64(selectionLimit+len(bom)))
+	b = bytes.TrimPrefix(b, []byte(bom))
+	if err != nil || len(b) > selectionLimit || decodeJSON(b, &s, true) != nil || s.Scopes == nil {
 		return errRegistrySelection
 	}
 	policy := s.policy()
