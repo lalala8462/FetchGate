@@ -14,6 +14,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -53,12 +55,20 @@ func runWithGate(ctx context.Context, p *Policy, cwd string, args []string, stdo
 	if cmdArgs == nil {
 		return failed("unsupported-command-or-override", Review)
 	}
-	node, npm, e := selectedNpmCLI(ctx, cwd, os.Environ(), false)
+	if !safeNodeOptions(os.Getenv("NODE_OPTIONS")) {
+		return failed("node-environment-override", Review)
+	}
+	if os.Getenv("NODE_TLS_REJECT_UNAUTHORIZED") == "0" {
+		return failed("node-tls-verification-disabled", Review)
+	}
+	// 只隔离本次 npm 进程的额外模块搜索目录，保留调用方环境。
+	env := slices.DeleteFunc(os.Environ(), func(item string) bool {
+		key, _, _ := strings.Cut(item, "=")
+		return strings.EqualFold(key, "NODE_PATH")
+	})
+	node, npm, e := selectedNpmCLI(ctx, cwd, env, false)
 	if e != nil {
 		return failed("installed-npm-not-resolved", Fault)
-	}
-	if !safeNodeOptions(os.Getenv("NODE_OPTIONS")) || os.Getenv("NODE_PATH") != "" || os.Getenv("NODE_TLS_REJECT_UNAUTHORIZED") != "" {
-		return failed("node-environment-override", Review)
 	}
 	if !p.validRegistryCA(cwd) {
 		return failed("registry-ca-invalid", Review)
@@ -88,7 +98,7 @@ func runWithGate(ctx context.Context, p *Policy, cwd string, args []string, stdo
 	defer srv.Close()
 
 	cmd := exec.CommandContext(ctx, node, append([]string{"--require", filepath.Join(dir, "npm-plan.cjs"), npm}, cmdArgs...)...)
-	cmd.Dir, cmd.Env, cmd.Stdin, cmd.Stdout, cmd.Stderr = cwd, os.Environ(), os.Stdin, stdout, stderr
+	cmd.Dir, cmd.Env, cmd.Stdin, cmd.Stdout, cmd.Stderr = cwd, env, os.Stdin, stdout, stderr
 	cmd.Env = append(cmd.Env, "FETCHGATE_TASK="+string(settings),
 		"npm_config_logs_max=0", "npm_config_update_notifier=false", "npm_config_fund=false", "npm_config_allow_git=none")
 	err = runManaged(cmd)
@@ -139,6 +149,10 @@ func (g *Gate) handleTask(w http.ResponseWriter, r *http.Request) {
 	g.metrics = msg.Metrics
 	switch msg.Phase {
 	case "config":
+		if !safeNodeOptions(msg.Config["node-options"]) {
+			g.record(finding(Review, "npm-node-options-override", ""))
+			break
+		}
 		if checkConfig(g.Policy, msg.Config) {
 			json.NewEncoder(w).Encode(g.Policy)
 			return

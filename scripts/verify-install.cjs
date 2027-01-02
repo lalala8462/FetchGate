@@ -105,7 +105,9 @@ function npmEnd(result, requireSuccess = true) {
     const tips = {
       'effective-config-conflict': '请核对 npm 生效仓库、缓存和证书设置。',
       'npm-plan-not-confirmed': '请核对 npm 版本及安装计划检查结果。',
-      'node-environment-override': '请检查当前终端的 NODE_OPTIONS、NODE_PATH 和 NODE_TLS_REJECT_UNAUTHORIZED。'
+      'node-environment-override': 'NODE_OPTIONS 含未允许的启动参数，可能在检测前加载代码。请仅在当前安装终端移除该参数，或将它移到开发、调试命令中。',
+      'node-tls-verification-disabled': 'NODE_TLS_REJECT_UNAUTHORIZED=0 会关闭 TLS 证书校验。请在当前安装终端取消该变量或设为 1，内网证书请配置信任的 CA。',
+      'npm-node-options-override': 'npm 的 node-options 可能让安装脚本额外加载代码。请检查 .npmrc 和 npm_config_node_options，将未允许的参数移到开发命令中。'
     };
     const advice = tips[rules.find(rule => Object.hasOwn(tips, rule))] || '请检查 npm 配置和安装目录。';
     throw new CheckError('npm 验证失败。' + advice + rules.join(', '));

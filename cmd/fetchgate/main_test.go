@@ -31,6 +31,24 @@ func TestStopNotice(t *testing.T) {
 	}
 }
 
+func TestNodeConfigNotices(t *testing.T) {
+	for rule, hints := range map[string][]string{
+		"node-environment-override":      {"NODE_OPTIONS", "加载代码", "移除"},
+		"node-tls-verification-disabled": {"NODE_TLS_REJECT_UNAUTHORIZED=0", "证书校验", "设为 1"},
+		"npm-node-options-override":      {"node-options", "安装脚本", ".npmrc", "npm_config_node_options"},
+	} {
+		r := guard.Report{ExitCode: guard.Review, Findings: []guard.Finding{
+			{ExitCode: guard.Review, Rule: rule, Component: "private-value"},
+		}}
+		got := stopNotice(r)
+		for _, hint := range hints {
+			if !strings.Contains(got, hint) || strings.Contains(got, "private-value") || strings.Contains(got, "NODE_PATH") {
+				t.Fatal(got)
+			}
+		}
+	}
+}
+
 func TestTaskEndPrivacy(t *testing.T) {
 	r := guard.Report{Operation: "ci", ExitCode: guard.Deny, Findings: []guard.Finding{
 		{ExitCode: guard.Deny, Rule: "operator-deny-coordinate", Component: "private-name", Evidence: []string{"private-detail"}},

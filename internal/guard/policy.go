@@ -162,7 +162,7 @@ func matchesRegistry(value any, trusted string) bool {
 }
 
 func checkConfig(p *Policy, config map[string]any) bool {
-	if !matchesRegistry(config["registry"], p.Registry) || config["strict-ssl"] != true || !safeNodeOptions(config["node-options"]) {
+	if !matchesRegistry(config["registry"], p.Registry) || config["strict-ssl"] != true {
 		return false
 	}
 	for key, raw := range config {

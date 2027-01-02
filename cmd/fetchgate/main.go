@@ -160,6 +160,9 @@ var advice = map[string]string{
 	"invalid-npm-plan":                                "无法确认实际安装计划，请检查 npm 版本。",
 	"npm-plan-not-confirmed":                          "未收到完整安装计划，请执行安装验收。",
 	"unsupported-command-or-override":                 "命令或参数不受支持。开发、构建和测试请直接用原生 npm。",
+	"node-environment-override":                       "NODE_OPTIONS 含未允许的启动参数，可能在检测前加载代码。请仅在当前安装终端移除该参数，或将它移到开发、调试命令中。",
+	"node-tls-verification-disabled":                  "NODE_TLS_REJECT_UNAUTHORIZED=0 会关闭 TLS 证书校验。请在当前安装终端取消该变量或设为 1，内网证书请配置信任的 CA。",
+	"npm-node-options-override":                       "npm 的 node-options 可能让安装脚本额外加载代码。请检查 .npmrc 和 npm_config_node_options，将未允许的参数移到开发命令中。",
 	"effective-config-conflict":                       "请核对本机 npm 仓库和代理配置。",
 	"public-query-not-enabled":                        "策略未授权公网查询。请先确认私有包白名单和 onlinePublic 设置。",
 }

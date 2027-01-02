@@ -48,7 +48,9 @@ test('空项目必须通过实际安装检查，不能混入包体、外查或�
   for (const [rule, hint] of [
     ['npm-plan-not-confirmed', /安装计划.*npm-plan-not-confirmed/],
     ['effective-config-conflict', /生效仓库.*effective-config-conflict/],
-    ['node-environment-override', /NODE_OPTIONS.*NODE_PATH.*node-environment-override/]
+    ['node-environment-override', /NODE_OPTIONS.*加载代码.*移除.*node-environment-override/],
+    ['node-tls-verification-disabled', /NODE_TLS_REJECT_UNAUTHORIZED=0.*证书校验.*设为 1.*node-tls-verification-disabled/],
+    ['npm-node-options-override', /node-options.*安装脚本.*\.npmrc.*npm_config_node_options/]
   ]) {
     assert.throws(() => verifyEmptyInstall(result({decision: 'review', exitCode: 11, rules: [rule]})), hint);
   }

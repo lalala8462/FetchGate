@@ -110,6 +110,16 @@ Windows 节点可使用 `bat '"%ProgramData%\\FetchGate\\fetchgate.exe" ci'`。�
 
 ### 排障和关闭
 
+安装和验收只检查本次进程的环境。无需修改系统变量、用户配置或 IDE 设置。
+
+| 设置 | 对安装的影响与处理 |
+|---|---|
+| `NODE_OPTIONS` | 允许 `--enable-source-maps`、`--max-old-space-size=4096`、`--max-semi-space-size=64` 等已有内存参数组合。其他参数（如 `--require`、`--import`）可能在检测前执行代码。仅在安装终端移除冲突参数，调试时仍可单独使用。 |
+| `NODE_PATH` | FetchGate 启动的 npm 及其安装脚本不继承额外模块目录。安装脚本依赖全局模块时，请在项目中显式声明该依赖。原终端和原生开发命令保留原值。 |
+| `NODE_TLS_REJECT_UNAUTHORIZED` | 默认设置和 `1` 可以通过。`0` 会关闭 Node 的证书校验，请在当前安装终端取消该变量或设为 `1`。内网证书请配置受信 CA，保持 npm 的 `strict-ssl=true`。 |
+
+若提示 npm 的 `node-options`，还需检查项目或用户的 `.npmrc` 和 `npm_config_node_options`。这些设置会传给安装脚本，适用同一套参数检查。调整后重新运行验收。
+
 - Windows 执行 `where.exe fetchgate`、`where.exe npm`，Linux 执行 `type -a fetchgate npm`。确认原生命令没有指向旧包装目录。
 - 用安装包中的 `verify-install.cmd` 或 `./verify-install.sh` 验收。非交互终端可运行 `node verify-install.cjs --root /opt/fetchgate --cli-only`。默认用合成锁和临时拒绝规则核对 `ci --dry-run --offline --ignore-scripts`。加 `--online` 会用正式策略另查 OSV 并核对风险报告。退出码 2 表示仅部分通过。
 - 仓库冲突时，请比对执行账号的 npm 主仓库、作用域仓库和项目 `.npmrc`。下载地址也要符合对应作用域的路由。使用默认的 npm 官网地址替换时，官网锁和元数据中保留的官网地址都按实际主仓库核对。不要为了通过检查而将公司仓库切换为公网仓库。检查证书和 PATH，更新 npm 后再次运行验收。

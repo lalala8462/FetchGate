@@ -28,8 +28,8 @@ func InstalledNpmVersion(ctx context.Context, cwd string) (string, error) {
 	return pkg.Version, nil
 }
 
-// 只放行常用的纯数字堆内存配置，不接受可加载代码的 Node 参数。
-var nodeOptions = regexp.MustCompile(`^\s*(?:--max[-_](?:old|semi)[-_]space[-_]size=[1-9][0-9]{0,8}(?:\s+|$))*$`)
+// 只放行源码映射和纯数字堆内存配置，不能在检测器之前加载外部代码。
+var nodeOptions = regexp.MustCompile(`^\s*(?:(?:--enable-source-maps|--max[-_](?:old|semi)[-_]space[-_]size=[1-9][0-9]{0,8})(?:\s+|$))*$`)
 
 func safeNodeOptions(raw any) bool {
 	options, ok := raw.(string)

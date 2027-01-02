@@ -245,7 +245,9 @@ for (const key of Object.keys(process.env)) {
   if (/^(npm_config_|node_|(?:https?|all|no)_proxy$)/i.test(key)) delete process.env[key];
 }
 process.env.HOME = process.env.USERPROFILE = home;
-process.env.NODE_OPTIONS = '--max-old-space-size=4096';
+process.env.NODE_OPTIONS = '--enable-source-maps --max-old-space-size=4096';
+process.env.NODE_PATH = path.join(home, 'extra modules');
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = '1';
 process.env.NO_PROXY = '*.unrelated.invalid';
 process.env.PATH = root + path.delimiter + process.env.PATH;
 require(script).verifyCLI(root, tmp);

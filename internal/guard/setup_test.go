@@ -62,15 +62,68 @@ func TestSetupPolicy(t *testing.T) {
 }
 
 func TestNpmEnvironmentOptions(t *testing.T) {
-	for _, value := range []any{nil, "", "--max-old-space-size=4096", "--max_old_space_size=8192 --max-semi-space-size=64"} {
+	for _, value := range []any{nil, "", "--max-old-space-size=4096", "--max_old_space_size=8192 --max-semi-space-size=64", "--enable-source-maps", " --enable-source-maps --max-old-space-size=4096 "} {
 		if !safeNodeOptions(value) {
-			t.Fatal("安全的内存参数被误判", value)
+			t.Fatal("允许的 Node 参数被误判", value)
 		}
 	}
-	for _, value := range []any{"--max-old-space-size=1 --require=./example", "--import=x", "--max-old-space-size=16a", true} {
+	for _, value := range []any{"--max-old-space-size=1 --require=./example", "--import=x", "--max-old-space-size=16a", "--enable-source-maps --loader=./x", "--enable-source-maps=1", "--enable-source-maps--require=x", true} {
 		if safeNodeOptions(value) {
 			t.Fatal("未限制 Node 启动参数", value)
 		}
+	}
+}
+
+func TestNpmNodeEnvironment(t *testing.T) {
+	isolatedNpmEnv(t)
+	const registry = "https://registry.npmjs.org/"
+	const options = "--enable-source-maps --max-old-space-size=1024"
+	t.Setenv("npm_config_registry", registry)
+	global := t.TempDir()
+	t.Setenv("NODE_PATH", global)
+	writeWorkspaceFixture(t, global, "fixture-path-only/index.js", "module.exports = 42")
+	for _, tc := range []struct{ name, options, tls, config, rule string }{
+		{"developer", options, "1", "", ""},
+		{"source-maps-from-npm", "", "", "node-options=--enable-source-maps", ""},
+		{"preload", options + " --require=./untrusted.cjs", "", "", "node-environment-override"},
+		{"import", "--import=./untrusted.cjs", "", "", "node-environment-override"},
+		{"tls", "", "0", "", "node-tls-verification-disabled"},
+		{"npmrc", "", "", "node-options=--require=./untrusted.cjs", "npm-node-options-override"},
+		{"strict-ssl", "", "1", "strict-ssl=false", "effective-config-conflict"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cwd := isolatedNpmProject(t)
+			t.Setenv("NODE_OPTIONS", tc.options)
+			t.Setenv("NODE_TLS_REJECT_UNAUTHORIZED", tc.tls)
+			writeWorkspaceFixture(t, cwd, "package.json", `{"name":"fixture","version":"1.0.0","scripts":{"postinstall":"node post.cjs"}}`)
+			writeWorkspaceFixture(t, cwd, ".npmrc", tc.config+"\n")
+			writeWorkspaceFixture(t, cwd, "untrusted.cjs", `require('node:fs').writeFileSync('preloaded','unexpected')`)
+			writeWorkspaceFixture(t, cwd, "post.cjs", `
+const assert = require('node:assert/strict')
+assert.equal(process.env.NODE_PATH, undefined)
+assert.throws(() => require.resolve('fixture-path-only'), {code: 'MODULE_NOT_FOUND'})
+assert.ok(process.sourceMapsEnabled)
+require('node:fs').writeFileSync('installed', 'ok')`)
+			p := fixturePolicy(t, registry)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			var stderr bytes.Buffer
+			r := Run(ctx, p, cwd, []string{"install", "--offline"}, io.Discard, &stderr)
+			if os.Getenv("NODE_PATH") != global || os.Getenv("NODE_OPTIONS") != tc.options || os.Getenv("NODE_TLS_REJECT_UNAUTHORIZED") != tc.tls {
+				t.Fatal("污染了调用方环境")
+			}
+			if _, err := os.Stat(filepath.Join(cwd, "preloaded")); !os.IsNotExist(err) {
+				t.Fatal("安装前执行了外部预加载代码")
+			}
+			marker, err := os.ReadFile(filepath.Join(cwd, "installed"))
+			if tc.rule == "" {
+				if r.ExitCode != Allow || string(marker) != "ok" {
+					t.Fatalf("正常安装或脚本环境异常 %+v %s", r, stderr.String())
+				}
+			} else if r.ExitCode != Review || len(r.Findings) == 0 || r.Findings[0].Rule != tc.rule || !os.IsNotExist(err) {
+				t.Fatalf("应在脚本执行前拒绝 %s: %+v %s", tc.rule, r, stderr.String())
+			}
+		})
 	}
 }
 

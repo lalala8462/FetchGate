@@ -142,12 +142,15 @@ check_native
 printf '%s\n' '[通过] 仅提供 fetchgate 命令，npm 和 npx 路径不变，非交互式启动不注入路径。'
 # 独立测试空项目安装与模拟 Hook，临时目录和策略均位于隔离环境。
 mkdir "$work/verify"
-env -i HOME="$HOME" TMPDIR="$work" PATH="$fg:$PATH" NO_PROXY='*.unrelated.invalid' NODE_OPTIONS='--max-old-space-size=4096' node - "$pkg/verify-install.cjs" "$fg" "$work/verify" <<'NODE'
+env -i HOME="$HOME" TMPDIR="$work" PATH="$fg:$PATH" NO_PROXY='*.unrelated.invalid' NODE_OPTIONS='--enable-source-maps --max-old-space-size=4096' \
+    NODE_PATH="$work/extra modules" NODE_TLS_REJECT_UNAUTHORIZED=1 node - "$pkg/verify-install.cjs" "$fg" "$work/verify" <<'NODE'
 const [, , script, root, tmp] = process.argv;
 process.exitCode = require(script).verifyCLI(root, tmp);
 NODE
 expected_fail 'node-environment-override' env -i HOME="$HOME" TMPDIR="$work" PATH="$fg:$PATH" \
     NODE_OPTIONS='--require=/does-not-exist.cjs' "$pkg/verify-install.sh" --root "$fg"
+expected_fail 'node-tls-verification-disabled' env -i HOME="$HOME" TMPDIR="$work" PATH="$fg:$PATH" \
+    NODE_TLS_REJECT_UNAUTHORIZED=0 "$pkg/verify-install.sh" --root "$fg"
 if [[ ${2:-} == --online ]]; then
     shell_run '"$pkg/verify-install.sh" --root "$fg" --online'
     # 用临时策略验证退出码 2 能透传，不改安装策略。
