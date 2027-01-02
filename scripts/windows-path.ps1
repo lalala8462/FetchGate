@@ -424,7 +424,8 @@ function Invoke-FetchGateLauncher {
     $ErrorActionPreference = 'Stop'
     $root = Get-FetchGateDefaultRoot
     if ($Stage -eq 'Start' -and -not (Test-FetchGateAdministrator)) {
-        $arguments = '-NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File "{0}" {1} -Launcher Elevated' -f $PSCommandPath, $Operation
+        # 提权会启动独立进程，沿用 install.cmd 的进程级设置，保留原文件的下载标记。
+        $arguments = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "{0}" {1} -Launcher Elevated' -f $PSCommandPath, $Operation
         if ($Operation -eq 'Install') {
             [void](Get-FetchGatePackageHash)
             if (-not (Test-Path -LiteralPath (Join-Path $root 'trusted-policy.json') -PathType Leaf)) {

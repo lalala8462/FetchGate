@@ -171,6 +171,9 @@ $shadow = Join-Path $temp '冲突命令'
 [IO.File]::WriteAllText((Join-Path $shadow 'trusted-policy.json'), $local)
 Assert-FetchGateStop { Invoke-FetchGatePath Install $shadow } '同名文件'
 Assert-FetchGateTest ($fake.Writes -eq 2) '检查失败后仍写入'
+# 模拟资源管理器从浏览器下载的 ZIP 解压后保留的互联网标记。
+$zone = "[ZoneTransfer]`r`nZoneId=3"
+Set-Content -LiteralPath $setup -Stream Zone.Identifier -Encoding ASCII -Value $zone
 & $cmd /preview | Out-Null
 Assert-FetchGateTest ($LASTEXITCODE -eq 0) 'CMD 预览无法识别同目录的有效程序和摘要'
 & $cmd /status | Out-Null
@@ -361,7 +364,7 @@ function Start-Process {
         $ArgumentList = $ArgumentList.Substring(0, $ArgumentList.Length - $Matches[0].Length)
     }
     if ($Verb -ne 'RunAs' -or $WorkingDirectory -ne [Environment]::SystemDirectory -or -not $Wait -or -not $PassThru -or
-        -not $ArgumentList.EndsWith(('-File "{0}" {1} -Launcher Elevated' -f $setup, $expectedAction))) {
+        $ArgumentList -cne ('-NoLogo -NoProfile -ExecutionPolicy Bypass -File "{0}" {1} -Launcher Elevated' -f $setup, $expectedAction)) {
         throw '管理员启动参数错误'
     }
     [pscustomobject]@{ ExitCode = $mockExit }
@@ -398,7 +401,7 @@ $batch = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\scripts\disable.c
 [IO.File]::WriteAllText($disableCmd, ($batch -replace '\r?\n', "`r`n"), [Text.Encoding]::ASCII)
 $probe = @'
 param([string]$Action, [string]$Launcher)
-if ($Action -cne 'Disable' -or $Launcher -cne 'Start' -or $args.Count) { exit 24 }
+if ($Action -cnotin 'Install','Disable' -or $Launcher -cne 'Start' -or $args.Count) { exit 24 }
 [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'observed.txt'), $Action)
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'simulate-error')) { exit 17 }
 exit 0
@@ -410,6 +413,9 @@ Assert-FetchGateTest ($LASTEXITCODE -eq 1 -and -not (Test-Path -LiteralPath $obs
 [IO.File]::Copy($cmd, (Join-Path $launchDir 'install.cmd'))
 ' ' | & $disableCmd /unexpected | Out-Null
 Assert-FetchGateTest ($LASTEXITCODE -eq 2 -and -not (Test-Path -LiteralPath $observed)) '不应接受额外参数'
+Set-Content -LiteralPath (Join-Path $launchDir 'windows-path.ps1') -Stream Zone.Identifier -Encoding ASCII -Value $zone
+' ' | & (Join-Path $launchDir 'install.cmd') | Out-Null
+Assert-FetchGateTest ($LASTEXITCODE -eq 0 -and [IO.File]::ReadAllText($observed) -ceq 'Install') '带下载标记的安装入口未正确调用 Install'
 ' ' | & $disableCmd | Out-Null
 Assert-FetchGateTest ($LASTEXITCODE -eq 0 -and [IO.File]::ReadAllText($observed) -ceq 'Disable') '关闭入口未正确调用 Disable'
 [IO.File]::WriteAllText((Join-Path $launchDir 'simulate-error'), 'failure')

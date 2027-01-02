@@ -26,7 +26,7 @@ Windows x64 和 Linux x86_64（WSL）均已用 npm 10.9.7、11.11.0、12.2.3 做
 
 1. 从 [GitHub Releases](https://github.com/lalala8462/FetchGate/releases) 选择同一版本的 `fetchgate-windows-amd64.zip` 或 `fetchgate-linux-amd64.tar.gz` 及 `SHA256SUMS.txt`。没有对应的发行包时可[从源码构建](docs/p0.md)。GitHub 自动生成的源码压缩包不含编译好的程序。
 2. 核对发布来源和压缩包的 SHA-256。Windows 用 `Get-FileHash .\fetchgate-windows-amd64.zip`，Linux 用 `sha256sum fetchgate-linux-amd64.tar.gz`，与清单中对应文件的一行比较。不一致时停止安装。
-3. 完整解压到业务项目以外的新目录。Windows 若提示脚本未签名，请先看[下载文件受阻的处理说明](docs/windows-install.txt)。首次安装时核对本机 npm 主仓库和作用域仓库，确认后输入 `y`。安装器不会自动信任项目内的 `.npmrc`。
+3. 完整解压到业务项目以外的新目录。Windows 直接双击 `install.cmd`，若公司策略阻止运行，请参阅[Windows 安装说明](docs/windows-install.txt)。首次安装时核对本机 npm 主仓库和作用域仓库，确认后输入 `y`。安装器不会自动信任项目内的 `.npmrc`。
 
 | 环境 | 安装或升级 | 重开终端后验收 | 受信策略 |
 |---|---|---|---|
