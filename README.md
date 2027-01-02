@@ -22,7 +22,7 @@ fetchgate ci --omit=dev
 
 ## 安装与升级
 
-Windows x64 和 Linux x86_64（WSL）均已用 npm 10.9.7、11.11.0、12.2.3 做过隔离回归。请先准备与 npm 版本匹配的 Node.js。更换 npm 后重新验收。
+Windows x64 和 Linux x86_64（WSL）的[隔离验收矩阵](docs/p0.md#隔离验收矩阵)覆盖 npm 10.2.4、10.9.7、11.11.0、12.2.3。请先准备与 npm 版本匹配的 Node.js。更换 npm 后重新验收。
 
 1. 从 [GitHub Releases](https://github.com/lalala8462/FetchGate/releases) 选择同一版本的 `fetchgate-windows-amd64.zip` 或 `fetchgate-linux-amd64.tar.gz` 及 `SHA256SUMS.txt`。没有对应的发行包时可[从源码构建](docs/p0.md)。GitHub 自动生成的源码压缩包不含编译好的程序。
 2. 核对发布来源和压缩包的 SHA-256。Windows 用 `Get-FileHash .\fetchgate-windows-amd64.zip`，Linux 用 `sha256sum fetchgate-linux-amd64.tar.gz`，与清单中对应文件的一行比较。不一致时停止安装。
@@ -33,7 +33,7 @@ Windows x64 和 Linux x86_64（WSL）均已用 npm 10.9.7、11.11.0、12.2.3 做
 | Windows | 双击 `install.cmd`，确认管理员授权 | 双击 `verify-install.cmd` | `%ProgramData%\FetchGate\trusted-policy.json` |
 | Linux / WSL | 普通用户运行 `./install.sh`，按提示授权 sudo | 运行 `./verify-install.sh` | `/opt/fetchgate/trusted-policy.json` |
 
-Windows 安装目录加入系统 Path。Linux 安装器只在当前用户的 `~/.bashrc` 添加命令目录。验收检查程序路径、npm 版本、空项目安装和模拟 Hook 改写，还会用合成锁和临时策略确认能拦截指定依赖。加 `--online` 可另用正式策略核对公开恶意公告。两种验收都不下载样本包体。
+Windows 安装目录加入系统 Path。Linux 安装器只在当前用户的 `~/.bashrc` 添加命令目录。验收检查程序路径、npm 版本、空项目安装、模拟 Hook 改写和本地拒绝规则，默认还会用正式策略联网查询 OSV，核对公开样本的恶意公告和拦截结果。仅做本地验收可加 `--offline`。两种验收都不下载样本包体。
 
 **升级前先确认当前版本。** 已使用显式命令和兼容策略时，结束正在运行的安装任务，运行新版安装入口即可。安装器保留策略和白名单，替换程序时会备份旧程序。如仍使用 `wrappers` 接管 npm，或策略含 `privatePackages`、`registries` 等旧字段，请先按[一次性迁移说明](docs/integration.md#upgrade)操作。安装器不会自动迁移旧策略或改写 Jenkins、AI 配置。
 
@@ -74,6 +74,7 @@ Windows 安装目录加入系统 Path。Linux 安装器只在当前用户的 `~/
 - 复用用户或 CI 的 npm 原生缓存，忽略项目 `.npmrc` 中的 `cache` 路径。带认证的仓库请求只缓存校验通过的包体，避免把认证头写入 HTTP 缓存索引。解析版本时仍可能需要访问仓库。命中缓存或使用 `--offline` 都不会跳过公告查询。
 - 缓存和下载的包体在解包前统一核对仓库地址、SHA-512、真实包名、版本和随包依赖。缓存损坏时由 npm 尝试重新获取。只提供 SHA-1 或自定义包体路径的仓库可能无法安装。发现随包风险时，npm 可能已经清理或更改部分目录。
 - 复用已有 `node_modules` 时按计划检查，并补查 npm 保留目录中与计划不符的坐标。npm 12 加载项目扩展或提前运行根 `preinstall` 之前会先查旧依赖。`--dry-run`、`--package-lock-only` 和部分工作区安装仍可能运行脚本，此时按需补查根目录和脚本所在工作区。已有目录缺少可对应的摘要时只能核对包名和版本。
+- **npm 10.2.4 的 `ci --dry-run` 会清空已有的 `node_modules` 内容**，随后执行的项目脚本可能找不到依赖。请在独立副本中预演。
 - 只支持已确认的 npm 仓库。其他包管理器的锁文件、`packageManager` 或明确排除 npm 的 `devEngines.packageManager` 声明会暂停安装。全局安装、Git、本地文件和任意 URL 等来源不受支持。npm 可能解析未选工作区和省略的依赖，因此这些清单与锁条目也会检查来源。
 - 包名最长 214 个字符，版本最长 128 个字符。单份清单上限 1 MiB，锁文件和单次仓库元数据响应各 32 MiB，单个压缩包 100 MiB，解压后 512 MiB，最多 20,000 个归档条目。Linux 在能确认目标目录区分大小写时允许仅大小写不同的文件名。重复路径仍会被拒绝。
 - npm 自身的脚本策略继续生效。FetchGate 不为脚本设置代理，也不提供运行时沙箱。仅在可信项目中运行。动态加载、脚本另起的安装命令和未知恶意行为不保证覆盖。

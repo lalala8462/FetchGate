@@ -145,20 +145,22 @@ mkdir "$work/verify"
 env -i HOME="$HOME" TMPDIR="$work" PATH="$fg:$PATH" NO_PROXY='*.unrelated.invalid' NODE_OPTIONS='--enable-source-maps --max-old-space-size=4096' \
     NODE_PATH="$work/extra modules" NODE_TLS_REJECT_UNAUTHORIZED=1 node - "$pkg/verify-install.cjs" "$fg" "$work/verify" <<'NODE'
 const [, , script, root, tmp] = process.argv;
-process.exitCode = require(script).verifyCLI(root, tmp);
+process.exitCode = require(script).verifyCLI(root, tmp, {online: false});
 NODE
 expected_fail 'node-environment-override' env -i HOME="$HOME" TMPDIR="$work" PATH="$fg:$PATH" \
     NODE_OPTIONS='--require=/does-not-exist.cjs' "$pkg/verify-install.sh" --root "$fg"
 expected_fail 'node-tls-verification-disabled' env -i HOME="$HOME" TMPDIR="$work" PATH="$fg:$PATH" \
     NODE_TLS_REJECT_UNAUTHORIZED=0 "$pkg/verify-install.sh" --root "$fg"
 if [[ ${2:-} == --online ]]; then
-    shell_run '"$pkg/verify-install.sh" --root "$fg" --online'
-    # 用临时策略验证退出码 2 能透传，不改安装策略。
-    sed 's/"onlinePublic": true/"onlinePublic": false/' "$policy" > "$fg/offline.json"
-    status=0
-    "$pkg/verify-install.sh" --root "$fg" --cli-only --policy "$fg/offline.json" --online > "$work/partial" || status=$?
-    [[ $status == 2 ]] && grep -F '[部分通过]' "$work/partial" || fail '关闭正式策略的外查后应返回 2'
+    shell_run '"$pkg/verify-install.sh" --root "$fg"'
 fi
+# 用禁止外查的策略区分默认联网验收与显式离线验收。
+sed 's/"onlinePublic": true/"onlinePublic": false/' "$policy" > "$fg/offline.json"
+status=0
+"$pkg/verify-install.sh" --root "$fg" --cli-only --policy "$fg/offline.json" > "$work/partial" || status=$?
+[[ $status == 2 ]] && grep -F '[部分通过]' "$work/partial" || fail '关闭正式策略的外查后应返回 2'
+"$pkg/verify-install.sh" --root "$fg" --cli-only --policy "$fg/offline.json" --offline > "$work/local"
+grep -F '离线验收通过' "$work/local" || fail '离线验收应明确提示未验证 OSV'
 
 # 重复安装须保留自定义策略、用户在托管段之后写入的配置以及原文件的权限。
 node -e '

@@ -286,17 +286,29 @@ function installedIntegrity (node, hidden) {
   return node.package._integrity
 }
 
+// 早期 npm 10 在 reify 内联判断 omit，尚未提供 Node.shouldOmit。
+function shouldOmit (node, omit) {
+  if (!omit.size) return false
+  if (typeof node.shouldOmit === 'function') return node.shouldOmit(omit)
+  if (!node.top.isProjectRoot && !node.top.isWorkspace) return false
+  return (node.peer && omit.has('peer')) || (node.dev && omit.has('dev')) ||
+    (node.optional && omit.has('optional')) || (node.devOptional && omit.has('dev') && omit.has('optional'))
+}
+
 // Map 同时作为广度优先队列和去重表，保留实际的第一条引入路径。
 // 工作区是本地节点，别名使用目标包的真实名称。忽略 npm 标记为不安装的分支。
 function collect (arb, tree, existing, hidden) {
   const { workspaces, workspacesEnabled, includeWorkspaceRoot, omit } = arb.options
   const omitted = new Set(omit)
   const selected = new Set(workspaces)
+  // npm 未选择工作区时可能省略 workspaces。脚本补查与依赖遍历共用同一选择结果。
+  const fullProject = workspacesEnabled && !selected.size
+  if (!existing) checkScriptDisk = planOnly(arb.options) || !fullProject
   const nodes = new Map([[tree.target, null]])
   function add (target, parent) {
     const node = target?.target
     if (!node || nodes.has(node)) return
-    if (!existing && (node.shouldOmit(omitted) || !installable(node, arb.options))) return
+    if (!existing && (shouldOmit(node, omitted) || !installable(node, arb.options))) return
     const workspace = node.isWorkspace
     if (target.isLink && !workspace) throw new Error('FetchGate 不支持非工作区的本地链接')
     const item = { name: node.package.name, version: node.version, workspace, parent, detached: parent === undefined }
@@ -318,7 +330,7 @@ function collect (arb, tree, existing, hidden) {
     }
   }
   // 依赖边可以跨工作区。只有补查无引入边的旧包时，才限定根目录和脚本所属工作区。
-  if (existing || task.command === 'ci' && workspacesEnabled && !selected.size) {
+  if (existing || task.command === 'ci' && fullProject) {
     for (const node of tree.inventory.values()) {
       if (!existing || node.top === tree.target || node.top === existing) add(node)
     }
@@ -393,8 +405,6 @@ Arborist.prototype.buildIdealTree = async function (options) {
   if (!path.relative(cwd, this.path) && tree !== currentTree) {
     planned.clear()
     await guard.inspect(collect(this, tree))
-    const { workspaces, workspacesEnabled } = this.options
-    checkScriptDisk = planOnly(this.options) || workspaces.length > 0 || !workspacesEnabled
     currentTree = tree
   }
   return tree

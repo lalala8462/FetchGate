@@ -105,7 +105,7 @@ Windows 节点可使用 `bat '"%ProgramData%\\FetchGate\\fetchgate.exe" ci'`。�
 1. 暂停相关构建，备份旧程序和 `trusted-policy.json`。用旧版关闭命令包装，检查系统和用户 PATH、终端启动脚本及别名。新版安装器只维护 FetchGate 命令目录。
 2. 由管理员按[策略示例](../examples/policy.example.json)准备新策略。保留原主仓库 `registry` 和 `onlinePublic` 设置，仓库地址以斜杠结尾。按 npm 实际的作用域路由配置 `scopeRegistries`。旧 `registries` 列表不能直接复制，npm 官网的默认地址按主仓库路由处理。
 3. 将 `privatePackages` 与已有的 `skipPackages` 合并去重，逐项确认包名、作用域或指定版本。保留适用的 `registryCAFile`、`denyRules`、`hookRewrite`。旧 `records` 等规则如有内容，先核对用途，确认替代方式后再切换。移除 `mode`、`autoCheckRegistryPackages` 等旧字段，使用当前策略版本 `local-v4`。保留文件权限并保存为 UTF-8 无 BOM。
-4. Windows 运行 `install.cmd`，Linux 使用日常账号运行 `./install.sh`。若从管理员备份目录移动策略文件，复核文件权限，日常账号应能读取但不能改写。以日常账号重开终端，确认 `npm` 指向原生入口，并在解压目录运行 `.\verify-install.cmd --online` 或 `./verify-install.sh --online`。
+4. Windows 运行 `install.cmd`，Linux 使用日常账号运行 `./install.sh`。若从管理员备份目录移动策略文件，复核文件权限，日常账号应能读取但不能改写。以日常账号重开终端，确认 `npm` 指向原生入口，并在解压目录运行 `.\verify-install.cmd` 或 `./verify-install.sh`。
 5. 把 Jenkins 和个人脚本里的安装步骤改为显式命令，单独核对 AI Hook 后再恢复使用。迁移失败时成套恢复已备份的旧程序、策略和原命令路径。
 
 ### 排障和关闭
@@ -121,6 +121,6 @@ Windows 节点可使用 `bat '"%ProgramData%\\FetchGate\\fetchgate.exe" ci'`。�
 若提示 npm 的 `node-options`，还需检查项目或用户的 `.npmrc` 和 `npm_config_node_options`。这些设置会传给安装脚本，适用同一套参数检查。调整后重新运行验收。
 
 - Windows 执行 `where.exe fetchgate`、`where.exe npm`，Linux 执行 `type -a fetchgate npm`。确认原生命令没有指向旧包装目录。
-- 用安装包中的 `verify-install.cmd` 或 `./verify-install.sh` 验收。非交互终端可运行 `node verify-install.cjs --root /opt/fetchgate --cli-only`。默认用合成锁和临时拒绝规则核对 `ci --dry-run --offline --ignore-scripts`。加 `--online` 会用正式策略另查 OSV 并核对风险报告。退出码 2 表示仅部分通过。
+- 用安装包中的 `verify-install.cmd` 或 `./verify-install.sh` 验收。非交互终端可运行 `node verify-install.cjs --root /opt/fetchgate --cli-only`。脚本用合成锁验证本地拒绝规则，默认还会用正式策略联网查询 OSV 并核对风险报告。加 `--offline` 仅做本地验收。退出码 2 表示仅部分通过。
 - 仓库冲突时，请比对执行账号的 npm 主仓库、作用域仓库和项目 `.npmrc`。下载地址也要符合对应作用域的路由。使用默认的 npm 官网地址替换时，官网锁和元数据中保留的官网地址都按实际主仓库核对。不要为了通过检查而将公司仓库切换为公网仓库。检查证书和 PATH，更新 npm 后再次运行验收。
 - 用 `disable.cmd` 或 `./disable.sh` 移除命令路径，保留程序和策略。绝对路径调用及 AI Hook 需分别处理。

@@ -16,8 +16,8 @@ FetchGate 操作说明  |  Linux / WSL x86_64
 
 验收
   回到解压目录运行 ./verify-install.sh，检查命令、npm 版本、空项目安装、合成依赖拦截和
-  模拟 Hook 改写。默认不查询公网公告。允许联网时可运行 ./verify-install.sh --online，
-  另用公开样本验证 OSV 拦截，不下载样本包体。验收不调用真实 AI 宿主。
+  模拟 Hook 改写。默认用公开样本联网验证 OSV 拦截，不下载样本包体。
+  仅做本地验收时运行 ./verify-install.sh --offline。验收不调用真实 AI 宿主。
 
 策略文件  /opt/fetchgate/trusted-policy.json
   默认向公网 OSV 查询包名和版本，包括公司镜像中的开源包。使用私有包前，

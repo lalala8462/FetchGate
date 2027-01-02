@@ -1,6 +1,6 @@
 'use strict';
 
-// 这些对照只验证验收脚本的判定。真实联网由管理员显式运行 verify-install.cjs。
+// 这些对照只验证验收脚本的判定，测试本身不访问 OSV。
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { remoteDeny, deployedResult, npmVersion, verifyEmptyInstall, verifyLocalDeny, verifyRewrite, main } = require('../scripts/verify-install.cjs');
@@ -45,6 +45,29 @@ test('空项目必须通过实际安装检查，不能混入包体、外查或�
   });
   verifyEmptyInstall(result());
   assert.throws(() => verifyEmptyInstall(result({taskId: 'other'})), /事件/);
+  const failed = (line, rules = [], version) => {
+    const r = result({decision: 'child-failure', exitCode: 13, rules});
+    r.stderr = 'npm warn code E401\r\n' + line + '\r\n' + r.stderr;
+    return () => verifyEmptyInstall(r, version);
+  };
+  const missing = "npm ERR! Cannot read properties of undefined (reading 'length')";
+  assert.throws(failed(missing, [], '10.2.4'), /10\.2\.4.*workspaces.*升级 FetchGate/);
+  assert.throws(failed(missing, [], '10.9.7'), /10\.9\.7.*可能.*workspaces/);
+  assert.throws(failed('npm ERR! node.shouldOmit is not a function'), /依赖筛选.*shouldOmit.*升级 FetchGate/);
+  assert.throws(failed(missing.replace('length', 'name'), [], '10.2.4'), /未识别到 npm 错误码/);
+  for (const [line, hint] of [
+    ['npm error code EPERM', /EPERM.*权限/],
+    ['npm ERR! code EACCES', /EACCES.*缓存/],
+    ['npm error code SELF_SIGNED_CERT_IN_CHAIN', /证书校验.*CA/],
+    ['npm error code ENOTFOUND', /解析主机名.*DNS/],
+    ['npm error No workspaces found!', /工作区.*npm_config_workspaces/],
+    ['npm error code EUNKNOWN', /EUNKNOWN.*原始错误/],
+    ['', /未识别到 npm 错误码.*原始错误/]
+  ]) {
+    assert.throws(failed(line + '\nnpm error https://user:secret@repo.invalid/secret'), err =>
+      hint.test(err.message) && err.message.includes('退出码 13') && !/secret|repo\.invalid|E401/.test(err.message));
+  }
+  assert.throws(failed('npm error code EPERM', ['node-environment-override']), /NODE_OPTIONS/);
   for (const [rule, hint] of [
     ['npm-plan-not-confirmed', /安装计划.*npm-plan-not-confirmed/],
     ['effective-config-conflict', /生效仓库.*effective-config-conflict/],
@@ -95,6 +118,13 @@ test('只有匹配的远程公告和真实查询记录才表示正式策略验�
   }
 });
 
+test('联网失败时给出对应的排查建议', () => {
+  const failed = rule => () => deployedResult({...denial(), exitCode: 11, decision: 'review', rules: [rule]});
+  assert.throws(failed('osv-network-unavailable'), /代理.*api\.osv\.dev/);
+  assert.throws(failed('osv-query-timeout'), /联网验收失败/);
+  assert.throws(failed('public-certificate-verification-failed'), /证书校验失败.*CA/);
+});
+
 test('没有外查、样本已被本地规则拒绝时不能宣称远程拦截通过', () => {
   const r = {decision: 'allow', exitCode: 0, metrics: {publicEvidenceRequests: 0}, rules: []};
   assert.match(deployedResult(r), /未外查/);
@@ -111,4 +141,5 @@ test('不允许用其他策略冒充安装目录中的正式策略，安装位�
   assert.throws(() => main(['--policy', __filename]), /用法/);
   assert.throws(() => main(['--root', '.']), /用法/);
   assert.throws(() => main(['--skip-osv']), /用法/);
+  assert.throws(() => main(['--online', '--offline']), /用法/);
 });

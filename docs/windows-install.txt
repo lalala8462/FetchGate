@@ -13,8 +13,8 @@ FetchGate  |  Windows x64 安装维护
   .\install.cmd /preview             只预览，不提权或写入文件
   .\install.cmd                      首次安装或升级，按提示确认管理员授权
   .\install.cmd /status              查看安装目录、文件和系统 Path 状态
-  .\verify-install.cmd /no-pause     本地验收，适合在命令行调用
-  .\verify-install.cmd --online      增加公开样本的 OSV 拦截验证
+  .\verify-install.cmd /no-pause     默认联网验证 OSV 拦截，完成后自动退出
+  .\verify-install.cmd --offline     仅执行本地验收
   .\install.cmd /disable             与双击 disable.cmd 相同
 
   系统 Path 中应有 Node.js 和 npm。首次安装从用户已有配置读取候选仓库，

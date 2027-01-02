@@ -250,7 +250,7 @@ process.env.NODE_PATH = path.join(home, 'extra modules');
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '1';
 process.env.NO_PROXY = '*.unrelated.invalid';
 process.env.PATH = root + path.delimiter + process.env.PATH;
-require(script).verifyCLI(root, tmp);
+process.exitCode = require(script).verifyCLI(root, tmp, {online: false});
 '@
 $installProbe | & node.exe - (Join-Path $PSScriptRoot '..\scripts\verify-install.cjs') $fresh $emptyProject $userDir
 Assert-FetchGateTest ($LASTEXITCODE -eq 0) '实际 npm 空项目安装验证失败'
@@ -429,7 +429,11 @@ Write-Output 'PASS: disable.cmd dispatch, missing files, invalid arguments and e
 $verifyCmd = Join-Path $launchDir 'verify-install.cmd'
 $batch = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\scripts\verify-install.cmd') -Raw -Encoding UTF8
 [IO.File]::WriteAllText($verifyCmd, ($batch -replace '\r?\n', "`r`n"), [Text.Encoding]::ASCII)
-[IO.File]::WriteAllText((Join-Path $launchDir 'verify-install.cjs'), 'process.exit(process.argv.slice(2).join(" ") === "--online" ? 23 : 24)')
+[IO.File]::WriteAllText((Join-Path $launchDir 'verify-install.cjs'), 'process.exit(["", "--online", "--offline"].indexOf(process.argv.slice(2).join(" ")) + 22)')
+& $verifyCmd /no-pause
+Assert-FetchGateTest ($LASTEXITCODE -eq 22) '默认验收参数异常'
 & $verifyCmd /no-pause --online
 Assert-FetchGateTest ($LASTEXITCODE -eq 23) '验收入口未定位包内脚本或未正确传递参数'
+& $verifyCmd /no-pause --offline
+Assert-FetchGateTest ($LASTEXITCODE -eq 24) '离线验收参数异常'
 Write-Output 'PASS: verify-install.cmd from a different working directory'

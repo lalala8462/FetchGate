@@ -349,7 +349,25 @@ func TestNpmScriptDiskVersion(t *testing.T) {
 				scripts = fmt.Sprintf(`,"scripts":{%q:"node verify.cjs"}`, tc.event)
 			}
 			writeWorkspaceFixture(t, cwd, "package.json", `{"name":"demo","version":"1.0.0","dependencies":{"sample-main":"1.0.0"}`+scripts+"}")
-			writeWorkspaceFixture(t, cwd, "verify.cjs", `require("node:fs").writeFileSync(process.env.FETCHGATE_NPM_MARKER,require("sample-main"))`)
+			writeWorkspaceFixture(t, cwd, "verify.cjs", `
+				const fs = require("node:fs")
+				const marker = process.env.FETCHGATE_NPM_MARKER
+				if (!fs.existsSync("node_modules/sample-main/package.json")) fs.writeFileSync(marker, "missing")
+				fs.writeFileSync(marker, require("sample-main"))
+			`)
+			if tc.cmd == "ci --dry-run" {
+				// 部分 npm 即使预演也会清空旧目录。用同版本原生命令确定脚本实际能否读到旧包。
+				ref := t.TempDir()
+				if err := os.CopyFS(ref, os.DirFS(cwd)); err != nil {
+					t.Fatal(err)
+				}
+				nativeCI(t, ref, "--dry-run", "--offline")
+				if _, err := os.Stat(filepath.Join(ref, "node_modules/sample-main/package.json")); os.IsNotExist(err) {
+					tc.want, tc.marker = ChildFailure, "missing"
+				} else if err != nil {
+					t.Fatal(err)
+				}
+			}
 			old := Package{"sample-main", "0.1.0"}
 			r, queries := runNpmFixture(t, p, cwd, strings.Fields(tc.cmd), old)
 			b, err := os.ReadFile(marker)
@@ -711,10 +729,29 @@ func TestNpmInstalledUpgrade(t *testing.T) {
 	}
 }
 
+// 复现安装验收的空项目，覆盖旧版 npm 未传 workspaces 的路径。
+func TestEmptyInstallWithoutWorkspaceSelection(t *testing.T) {
+	isolatedNpmEnv(t)
+	cwd := isolatedNpmProject(t)
+	const registry = "https://registry.npmjs.org/"
+	t.Setenv("npm_config_registry", registry)
+	writeWorkspaceFixture(t, cwd, "package.json", `{"name":"empty-check","version":"1.0.0","private":true}`)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var stderr strings.Builder
+	r := Run(ctx, fixturePolicy(t, registry), cwd, []string{"install", "--ignore-scripts", "--offline"}, io.Discard, &stderr)
+	if r.ExitCode != Allow || r.Metrics == nil || r.Metrics.RegistryRequests != 0 || r.Metrics.TarballRequests != 0 || r.Metrics.PublicEvidenceRequests != 0 {
+		t.Fatalf("空项目安装异常 %+v %s", r, stderr.String())
+	}
+	if _, err := os.Stat(filepath.Join(cwd, "package-lock.json")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // 对照 npm 的实际落盘结果，验证锁和安装目录发生变化时仍只检查本次涉及的坐标。
 func TestNativePlan(t *testing.T) {
 	isolatedNpmEnv(t)
-	for _, mode := range []string{"update", "unlocked-upgrade", "workspace-add", "alias", "optional-block", "other-platform", "ci-orphan", "ci-before-clean", "scope-route", "official-metadata", "official-disabled", "official-lock", "changed-hidden-lock", "reused-name", "missing-name", "omit-dev"} {
+	for _, mode := range []string{"update", "unlocked-upgrade", "workspace-add", "alias", "optional-block", "other-platform", "ci-orphan", "ci-before-clean", "scope-route", "official-metadata", "official-disabled", "official-lock", "changed-hidden-lock", "reused-name", "missing-name", "omit-dev", "workspace-omit-dev"} {
 		t.Run(mode, func(t *testing.T) {
 			cwd := isolatedNpmProject(t)
 			retryTestCache(t, t.TempDir())
@@ -856,9 +893,14 @@ func TestNativePlan(t *testing.T) {
 					writeWorkspaceFixture(t, cwd, "node_modules/sample-mirror/package.json", `{"name":"sample-mirror","version":"0.1.0"}`)
 					write("node_modules/.package-lock.json", map[string]any{"lockfileVersion": 3, "packages": lock})
 				}
-			case "omit-dev":
+			case "omit-dev", "workspace-omit-dev":
 				root["devDependencies"] = map[string]string{inner.Name: inner.Version}
 				args = []string{"install", "--omit", "dev"}
+				if mode == "workspace-omit-dev" {
+					root["workspaces"] = []string{"packages/*"}
+					writeWorkspaceFixture(t, cwd, "packages/client/package.json", `{"name":"client","version":"1.0.0"}`)
+					args = append(args, "-w", "client", "--include-workspace-root")
+				}
 				bad = inner
 			}
 			write("package.json", root)

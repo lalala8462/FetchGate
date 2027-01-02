@@ -22,17 +22,20 @@ function ensure(condition, message) {
 
 function options(args) {
   let root = windows ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'FetchGate') : '/opt/fetchgate';
-  let cliOnly = false, online = false, policy;
-  const usage = '用法 node verify-install.cjs [--root 安装目录绝对路径] [--cli-only [--policy 策略绝对路径]] [--online]';
+  let cliOnly = false, mode, policy;
+  const usage = '用法 node verify-install.cjs [--root 安装目录绝对路径] [--cli-only [--policy 策略绝对路径]] [--online|--offline]';
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--cli-only') cliOnly = true;
-    else if (args[i] === '--online') online = true;
+    else if (args[i] === '--online' || args[i] === '--offline') {
+      ensure(!mode || mode === args[i], usage);
+      mode = args[i];
+    }
     else if (args[i] === '--root') root = args[++i];
     else if (args[i] === '--policy') policy = args[++i] || '';
     else throw new CheckError(usage);
   }
   ensure(root && path.isAbsolute(root) && (policy === undefined || (cliOnly && path.isAbsolute(policy))), usage);
-  return {root: path.normalize(root), cliOnly, online, policy: policy && path.normalize(policy)};
+  return {root: path.normalize(root), cliOnly, online: mode !== '--offline', policy: policy && path.normalize(policy)};
 }
 
 function fileBytes(file, label) {
@@ -86,7 +89,48 @@ function npmVersion(result, expected) {
   return version;
 }
 
-function npmEnd(result, requireSuccess = true) {
+// npm 日志可能包含令牌、内网 URL 和本机路径。只提取错误码，用固定文字说明原因。
+function npmFailure(result, version) {
+  const log = result.stderr.replace(/\x1b\[[0-9;]*m/g, '');
+  const code = /^npm (?:error|ERR!) code ([A-Z][A-Z0-9_]{0,63})\s*$/m.exec(log)?.[1];
+  const prefix = 'FetchGate 退出码 ' + result.status + '。' + (code ? 'npm 错误码 ' + code + '。' : '');
+  if (version && /^npm (?:error|ERR!) (?:TypeError: )?Cannot read properties of undefined \(reading 'length'\)\s*$/m.test(log))
+    return prefix + 'npm ' + version + ' 空项目安装读取 length 失败。可能是旧版 FetchGate 未处理缺省的 workspaces 列表。请升级 FetchGate 并使用同一安装包中的验收脚本重试。';
+  if (/^npm (?:error|ERR!) (?:TypeError: )?node\.shouldOmit is not a function\s*$/m.test(log))
+    return prefix + '当前 npm 缺少旧版 FetchGate 调用的依赖筛选方法 shouldOmit。请升级 FetchGate 后重新验收，并核对 node -v 和 npm -v。';
+  if (code === 'ENOWORKSPACES' || /^npm (?:error|ERR!) No workspaces found/im.test(log))
+    return prefix + 'No workspaces found：验收项目没有工作区。请检查 .npmrc 和 npm_config_workspace、npm_config_workspaces，取消全局工作区选择。';
+  if (/^npm (?:error|ERR!) (?:Tracker "idealTree" already exists|Exit handler never called)/im.test(log))
+    return prefix + 'npm 内部安装流程异常。请核对 node -v、npm -v，检查是否混用了不同版本的 npm，重开终端后重试。';
+  switch (code) {
+    case 'EACCES': case 'EPERM': case 'EROFS':
+      return prefix + '文件访问被拒绝。请核对当前账号对临时目录和 npm 缓存的读写权限，以及文件是否被占用。';
+    case 'ENOENT': case 'ENOTDIR':
+      return prefix + '文件或目录不存在。请核对 Node.js、npm 安装路径和临时目录、缓存路径。';
+    case 'ENOSPC': return prefix + '磁盘空间不足。请检查临时目录和 npm 缓存所在磁盘的剩余空间。';
+    case 'EJSONPARSE': return prefix + 'JSON 解析失败。请检查 npm 报错所指文件的 JSON 格式和编码。';
+    case 'EBADENGINE': return prefix + '运行时版本不兼容。请核对 node -v 和 npm -v，使用与 npm 匹配的 Node.js 版本。';
+    case 'EINTEGRITY': return prefix + '包体摘要不匹配。请核对仓库镜像和缓存，运行 npm cache verify 检查缓存。';
+    case 'ENOTCACHED': return prefix + '离线缓存缺失。请检查 npm 的 offline 设置和当前账号使用的缓存目录。';
+    case 'E404': return prefix + '仓库未找到请求的资源。请核对 registry 地址、镜像同步状态和访问权限。';
+    case 'E401': case 'E403':
+      return prefix + '仓库拒绝访问。请检查 npm 登录状态、令牌有效期和仓库读取权限。';
+    case 'ENOTFOUND': case 'EAI_AGAIN':
+      return prefix + '无法解析主机名。请核对 npm 仓库地址、DNS 和公司网络连接。';
+    case 'ECONNREFUSED': case 'ECONNRESET': case 'ETIMEDOUT': case 'FETCH_ERROR':
+      return prefix + '网络连接失败。请核对仓库可达性和代理配置。';
+    case 'UNABLE_TO_VERIFY_LEAF_SIGNATURE': case 'SELF_SIGNED_CERT_IN_CHAIN':
+    case 'DEPTH_ZERO_SELF_SIGNED_CERT': case 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY': case 'CERT_HAS_EXPIRED':
+      return prefix + 'TLS 证书校验失败。请检查证书有效期、证书链和受信 CA，保持 strict-ssl=true。';
+    case 'MODULE_NOT_FOUND': case 'ERR_MODULE_NOT_FOUND':
+      return prefix + '找不到所需模块。请检查 Node.js 和 npm 安装是否完整，确认依赖已在项目中声明。';
+    default:
+      return prefix + (code ? '请按上述错误码排查。' : '未识别到 npm 错误码。') +
+        '请在独立空项目中运行 npm install --ignore-scripts --offline --no-audit --no-fund 查看原始错误。';
+  }
+}
+
+function npmEnd(result, requireSuccess = true, version) {
   // npm 可能同时打印警告。只读任务事件，不回显原生日志中的路径或配置。
   const events = [];
   for (const line of result.stderr.split(/\r?\n/)) {
@@ -109,8 +153,8 @@ function npmEnd(result, requireSuccess = true) {
       'node-tls-verification-disabled': 'NODE_TLS_REJECT_UNAUTHORIZED=0 会关闭 TLS 证书校验。请在当前安装终端取消该变量或设为 1，内网证书请配置信任的 CA。',
       'npm-node-options-override': 'npm 的 node-options 可能让安装脚本额外加载代码。请检查 .npmrc 和 npm_config_node_options，将未允许的参数移到开发命令中。'
     };
-    const advice = tips[rules.find(rule => Object.hasOwn(tips, rule))] || '请检查 npm 配置和安装目录。';
-    throw new CheckError('npm 验证失败。' + advice + rules.join(', '));
+    const advice = tips[rules.find(rule => Object.hasOwn(tips, rule))] || npmFailure(result, version);
+    throw new CheckError('npm 验证失败。' + advice + (rules.length ? ' 规则 ' + rules.join(', ') : ''));
   }
   const m = end.metrics;
   ensure(m?.registryRequests === 0 && m.tarballRequests === 0 && m.verifiedDeliveries === 0,
@@ -118,8 +162,8 @@ function npmEnd(result, requireSuccess = true) {
   return end;
 }
 
-function verifyEmptyInstall(result) {
-  ensure(npmEnd(result).metrics.publicEvidenceRequests === 0, '空项目验收出现意外的外查。');
+function verifyEmptyInstall(result, version) {
+  ensure(npmEnd(result, true, version).metrics.publicEvidenceRequests === 0, '空项目验收出现意外的外查。');
 }
 
 // 按原生入口选取 CLI，只读取 npm 版本文件，不执行 PATH 上的 npm 脚本。
@@ -156,7 +200,7 @@ function verifyRewrite(result, exe, policy, args, enabled) {
     args[0] + ' 未改写为当前 FetchGate 与策略的显式命令。');
 }
 
-function verifyCLI(root, tmp, config = {}) {
+function verifyCLI(root, tmp, config = options([])) {
   const exe = path.join(root, filename);
   const policy = config.policy || path.join(root, 'trusted-policy.json');
   const flags = config.policy ? ['--policy', policy] : [];
@@ -173,7 +217,7 @@ function verifyCLI(root, tmp, config = {}) {
   writeJSON(path.join(dir, 'package.json'), {name: 'fetchgate-empty-check', version: '1.0.0', private: true});
   const run = args => invoke(exe, [...flags, ...args], dir);
   const version = npmVersion(run(['setup-npm-version']), nativeNpmVersion(dir));
-  verifyEmptyInstall(run(['--events', 'install', '--ignore-scripts']));
+  verifyEmptyInstall(run(['--events', 'install', '--ignore-scripts']), version);
   console.log('[通过] FetchGate 选用的 npm ' + version + ' 与原生版本一致，空项目安装通过，未请求依赖或公告。');
 
   const enabled = installed.hookRewrite !== false;
@@ -190,7 +234,7 @@ function verifyCLI(root, tmp, config = {}) {
     console.log('[部分通过] ' + limitation);
     return 2;
   }
-  console.log('[PASS] 验收通过。' + (config.online ? '' : '未做联网公告验证，可加 --online。'));
+  console.log(config.online ? '[PASS] 验收通过。' : '[PASS] 离线验收通过，未验证 OSV 联网拦截。');
   return 0;
 }
 
@@ -198,7 +242,7 @@ function writeJSON(file, data) {
   fs.writeFileSync(file, JSON.stringify(data), {flag: 'wx', mode: 0o600});
 }
 
-// 同一份合成锁分别验证本地拒绝和可选的真实公告查询。正式策略只读。
+// 同一份合成锁分别验证本地拒绝和真实公告查询。正式策略只读。
 function verifyPlan(exe, policy, installed, tmp, online) {
   const dir = path.join(tmp, 'plan');
   const local = path.join(tmp, 'local.json');
@@ -228,6 +272,7 @@ function verifyPlan(exe, policy, installed, tmp, online) {
 function check(exe, dir, policy) {
   const result = invoke(exe, ['--policy', policy, '--timeout', '30s', '--events', 'ci', '--dry-run', '--offline', '--ignore-scripts'], dir);
   const r = npmEnd(result, false);
+  if (r.decision === 'child-failure') throw new CheckError('合成锁验收失败。' + npmFailure(result));
   ensure(r.operation === 'ci' && Number.isInteger(r.metrics?.publicEvidenceRequests) &&
     r.metrics.publicEvidenceRequests >= 0, '公告验收未取得有效安装计划。');
   ensure(!fs.existsSync(path.join(dir, 'node_modules', 'chalk')), '发现意外的安装痕迹。');
@@ -256,6 +301,10 @@ function remoteDeny(r) {
 // 直接核对受检程序的结果，不在此重复实现白名单和公告策略。
 function deployedResult(r) {
   if (remoteDeny(r)) return '';
+  if (r.rules.includes('osv-network-unavailable') || r.rules.includes('osv-query-timeout'))
+    throw new CheckError('OSV 联网验收失败。请检查网络、代理和 api.osv.dev 的访问权限后重试。' + summary(r));
+  if (r.rules.includes('public-certificate-verification-failed'))
+    throw new CheckError('OSV 证书校验失败。请检查系统时间、代理和受信任的 CA 证书。' + summary(r));
   if (r.metrics.publicEvidenceRequests === 0) {
     if ((r.exitCode === 0 && r.decision === 'allow') ||
         (r.exitCode === 11 && r.decision === 'review' &&

@@ -16,8 +16,8 @@ FetchGate 操作说明  |  Windows x64
 
 验收
   双击 verify-install.cmd 核对命令、npm 版本、空项目安装、合成依赖拦截和模拟 Hook 改写。
-  默认不查询公网公告。允许联网时在解压目录运行 .\verify-install.cmd --online，
-  另用公开样本验证 OSV 拦截，不下载样本包体。
+  默认用公开样本联网验证 OSV 拦截，不下载样本包体。
+  仅做本地验收时，在解压目录运行 .\verify-install.cmd --offline。
   这些操作不调用真实 AI 宿主。部分通过或失败时请按输出排查。
 
 策略文件  %ProgramData%\FetchGate\trusted-policy.json

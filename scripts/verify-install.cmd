@@ -7,25 +7,33 @@ set "NODE_OPTIONS="
 set "NODE_PATH="
 set "nodePath="
 set "ERRORLEVEL="
-set "online="
+set "mode="
 set "nopause="
 :options
 if "%~1"=="" goto verify
 if /i "%~1"=="/no-pause" (
     set "nopause=1"
 ) else if /i "%~1"=="--online" (
-    set "online=--online"
+    if "%mode%"=="--offline" goto usage
+    set "mode=--online"
+) else if /i "%~1"=="--offline" (
+    if "%mode%"=="--online" goto usage
+    set "mode=--offline"
 ) else (
-    echo Usage: verify-install.cmd [/no-pause] [--online]
-    exit /b 1
+    goto usage
 )
 shift /1
 goto options
 
+:usage
+echo Usage: verify-install.cmd [/no-pause] [--online ^| --offline]
+set "rc=1"
+goto done
+
 :verify
 for %%I in (node.exe) do set "nodePath=%%~$PATH:I"
 if not defined nodePath goto missing
-"%nodePath%" "%~dp0verify-install.cjs" %online%
+"%nodePath%" "%~dp0verify-install.cjs" %mode%
 set "rc=%errorlevel%"
 goto done
 
@@ -34,5 +42,10 @@ echo [FAIL] Node.js was not found in PATH. Reopen the terminal and check the Nod
 set "rc=1"
 
 :done
-if not defined nopause pause
+if defined nopause exit /b %rc%
+if "%rc%"=="0" (
+    pause
+) else (
+    set /p "ack=Verification failed. Press Enter to close this window..." <CON
+)
 exit /b %rc%
