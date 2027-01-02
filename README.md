@@ -4,6 +4,14 @@ FetchGate 在执行 `npm install`、`npm ci` 等操作时，按 npm 实际选中
 
 FetchGate is an npm supply chain security tool for Windows, Linux and Jenkins. It checks direct and transitive dependencies against OSV, blocks known malicious npm packages and pauses installation for high or critical vulnerabilities.
 
+## 让 AI 安装并启用保护
+
+把仓库地址和安装请求一起发给能操作本机的 Codex 或 Claude Code，例如
+
+> 请按 https://github.com/lalala8462/FetchGate 的 AI 安装指南安装或升级，保留已有配置，为当前工具启用 Hook 并验证实际拦截。
+
+收到安装请求的 AI 请从 [AI 安装指南](docs/ai-install.md) 开始。首次安装需用户核对仓库并授权，宿主也可能要求确认 Hook 信任或重启。
+
 ## 快速使用
 
 [安装](#安装与升级)后，在 npm 项目根目录将 `npm install` 换成 `fetchgate install`，在 CI 中将 `npm ci` 换成 `fetchgate ci`。支持以下四种操作。

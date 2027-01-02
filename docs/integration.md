@@ -50,7 +50,7 @@ Windows 的 Claude Code 可在上面的命令对象中增加 `"shell": "powershe
 
 ### 如何确认改写生效
 
-在没有依赖的临时项目中让 AI 单独运行 `npm install --ignore-scripts`。核对工具输入是否已替换为受信的 FetchGate 程序和策略绝对路径。查询 npm 版本和运行项目脚本都不会触发改写。
+按 [AI 安装指南的真实宿主验收步骤](ai-install.md#verify) 分别验证正常安装和风险拦截。查询 npm 版本和运行项目脚本都不会触发改写。
 
 | AI 调用 | 处理 |
 |---|---|
